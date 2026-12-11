@@ -26,10 +26,11 @@ function printLine(line: string): void {
 }
 
 async function main(): Promise<void> {
+  const simulateFailure = process.argv.includes("--simulate-failure") || process.env.SIMULATE_FAILURE === "1";
   const response = await fetch("http://localhost:3000/api/bhai", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ studentId: "rohan", message: "How can I clear my ATKT in Operating Systems?", history: [] }),
+    body: JSON.stringify({ studentId: "rohan", message: "How can I clear my ATKT in Operating Systems?", history: [], simulateFailure }),
   });
   if (!response.ok) throw new Error(`Bhai request failed (${response.status}): ${await response.text()}`);
   if (!response.body) throw new Error("Bhai response had no stream body.");

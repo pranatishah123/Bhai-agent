@@ -3,6 +3,10 @@ import { getModel } from "./models";
 
 const TIMEOUT_MS = 45_000;
 
+export function simulatePrimaryFailureIfRequested(simulateFailure: boolean): void {
+  if (simulateFailure) throw new Error("Simulated primary failure");
+}
+
 export type FallbackMeta = {
   modelUsed: string;
   fallbackTriggered: boolean;
@@ -14,10 +18,7 @@ export async function withFallback<T>(
 ): Promise<{ result: T; meta: FallbackMeta }> {
   const primary = getModel("primary");
   try {
-    // Set SIMULATE_PRIMARY_FAILURE=true in .env.local to demo the fallback in your Loom
-    if (process.env.SIMULATE_PRIMARY_FAILURE === "true") {
-      throw new Error("Simulated primary failure");
-    }
+    simulatePrimaryFailureIfRequested(process.env.SIMULATE_PRIMARY_FAILURE === "true" || process.env.SIMULATE_FAILURE === "1");
     const result = await run(primary.model, AbortSignal.timeout(TIMEOUT_MS));
     return { result, meta: { modelUsed: primary.id, fallbackTriggered: false } };
   } catch (err) {

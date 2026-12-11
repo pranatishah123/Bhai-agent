@@ -1,5 +1,11 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Bhai model providers
+
+The primary model provider is OpenRouter; Google is configured as the fallback provider. Model IDs and credentials are supplied through server-side environment variables (`PRIMARY_MODEL`, `OPENROUTER_API_KEY`, `FALLBACK_MODEL`, and `GOOGLE_GENERATIVE_AI_API_KEY`).
+
+See [docs/API.md](docs/API.md) for the current API request/response formats. Run `npm run dev`, then `npm run ask` in another terminal to stream the sample Rohan question.
+
 ## Getting Started
 
 First, run the development server:

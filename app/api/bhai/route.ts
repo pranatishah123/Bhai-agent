@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { streamBhaiTurn } from "@/lib/agent/orchestrator";
 
-const RequestSchema = z.object({ studentId: z.string().trim().min(1), message: z.string().trim().min(1), history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).default([]) });
+const RequestSchema = z.object({ studentId: z.string().trim().min(1), message: z.string().trim().min(1), history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).default([]), simulateFailure: z.boolean().optional().default(false) });
 export async function POST(request: Request): Promise<Response> {
   const parsed = RequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Invalid request body", issues: parsed.error.issues }, { status: 400 });

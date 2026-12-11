@@ -5,7 +5,7 @@ import { defineTool } from "./define";
 import { getStudentAndSubjects, DateString } from "./shared";
 
 const CardRequest = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("SCHEDULE_REVISION"), subject: z.string().min(1), title: z.string().min(1), dueDate: DateString }),
+  z.object({ type: z.literal("SCHEDULE_REVISION"), subject: z.string().min(1), title: z.string().min(1), dueDate: DateString, tasks: z.array(z.object({ title: z.string().trim().min(1), dueDate: DateString })).min(1).max(7).optional() }),
   z.object({ type: z.literal("OPEN_PLUTO_NOTE"), artifactId: z.string().min(1) }),
   z.object({ type: z.literal("OPEN_KABIR_PACK"), artifactId: z.string().min(1) }),
   z.object({ type: z.literal("START_QUIZ"), subject: z.string().min(1), module: z.string().min(1) }),
@@ -32,11 +32,25 @@ function cardLabel(request: z.infer<typeof CardRequest>): string {
   }
 }
 export const mutateStudyPlanOrRecommendAction = defineTool({
-  name: "mutate_study_plan_or_recommend_action", description: "Add study plan tasks or return a grounded action card without mutating the database.", inputSchema: z.object({ studentId: z.string().trim().min(1), action: ActionInput }), outputSchema: Output,
+  name: "mutate_study_plan_or_recommend_action", description: "Add study plan tasks or return up to three grounded action cards per answer. For a recovery or planning recommendation, include a SCHEDULE_REVISION card with tasks based on the student's weak modules and exam date. Use matching saved Pluto artifact IDs exactly as returned by get_agent_artifacts.", inputSchema: z.object({ studentId: z.string().trim().min(1), action: ActionInput }), outputSchema: Output,
   async execute({ studentId, action }) {
     const { db, subjects } = await getStudentAndSubjects(studentId, action.type === "ADD_PLAN_TASKS" ? action.subject : action.type === "RECOMMEND_CARD" && (action.card.type === "SCHEDULE_REVISION" || action.card.type === "START_QUIZ") ? action.card.subject : undefined);
     if (action.type === "RECOMMEND_CARD") {
       const card = action.card;
+      if (card.type === "SCHEDULE_REVISION" && card.tasks) {
+        const subject = subjects[0];
+        const scoreRows = db.scoreRecords.filter((row) => row.studentId === studentId && row.subject === subject.name);
+        const weakModules = [...new Set(scoreRows.map((row) => row.module))].filter((module) => {
+          const scores = scoreRows.filter((row) => row.module === module).map((row) => row.scorePct);
+          return scores.reduce((sum, score) => sum + score, 0) / scores.length < 60;
+        });
+        if (weakModules.length === 0 || card.tasks.some((task) => !weakModules.some((module) => task.title.includes(module)))) {
+          throw new Error("Schedule revision tasks must reference the student's weak modules.");
+        }
+        if (card.tasks.some((task) => new Date(task.dueDate).getTime() > new Date(subject.examDate).getTime())) {
+          throw new Error("Schedule revision task dates must be on or before the subject exam date.");
+        }
+      }
       if (card.type === "OPEN_PLUTO_NOTE" || card.type === "OPEN_KABIR_PACK") {
         const artifact = db.artifacts.find((item) => item.id === card.artifactId && item.studentId === studentId && (card.type === "OPEN_PLUTO_NOTE" ? item.agent === "PLUTO" && item.type === "NOTE" : item.agent === "KABIR" && ["QBANK", "PYQ_PACK", "VIVA_IMP", "FORMULA_LIST"].includes(item.type)));
         if (!artifact) throw new Error(`No matching saved artifact found for ${card.type}.`);
@@ -73,15 +87,17 @@ export function applyActionCard(studentId: string, rawCard: unknown): Promise<Ap
 async function applyParsedActionCard(studentId: string, card: ActionCard): Promise<ApplyActionResult> {
   try {
     if (card.type === "SCHEDULE_REVISION") {
-      const payload = z.object({ subject: z.string(), title: z.string(), dueDate: DateString }).parse(card.payload);
+      const payload = z.object({ subject: z.string(), title: z.string(), dueDate: DateString, tasks: z.array(z.object({ title: z.string(), dueDate: DateString })).min(1).max(7).optional() }).parse(card.payload);
       const { db, subjects } = await getStudentAndSubjects(studentId, payload.subject);
       const subjectName = subjects[0].name;
-      const existing = db.planTasks.find((task) => task.id === card.id);
-      if (existing) return { ok: true, data: { kind: "TASKS_ADDED", tasks: [existing] } };
-      const task = { id: card.id, studentId, subject: subjectName, title: payload.title, dueDate: payload.dueDate, status: "TODO" as const, source: "BHAI" as const };
-      db.planTasks.push(task);
+      const items = payload.tasks ?? [{ title: payload.title, dueDate: payload.dueDate }];
+      const taskIds = items.map((_, index) => index === 0 ? card.id : `${card.id}:${index}`);
+      const existing = db.planTasks.filter((task) => taskIds.includes(task.id));
+      if (existing.length === taskIds.length) return { ok: true, data: { kind: "TASKS_ADDED", tasks: existing } };
+      const tasks = items.map((item, index) => ({ id: taskIds[index], studentId, subject: subjectName, title: item.title, dueDate: item.dueDate, status: "TODO" as const, source: "BHAI" as const }));
+      db.planTasks.push(...tasks.filter((task) => !existing.some((item) => item.id === task.id)));
       await writeDb(db);
-      return { ok: true, data: { kind: "TASKS_ADDED", tasks: [task] } };
+      return { ok: true, data: { kind: "TASKS_ADDED", tasks } };
     }
     const { db } = await getStudentAndSubjects(studentId);
     if (card.type === "OPEN_PLUTO_NOTE" || card.type === "OPEN_KABIR_PACK") {

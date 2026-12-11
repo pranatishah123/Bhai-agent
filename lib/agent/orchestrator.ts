@@ -5,11 +5,12 @@ import { ActionCardSchema } from "@/lib/tools/actions";
 import { specialistTools } from "./specialists";
 import { getModel } from "./models";
 import { buildBhaiSystemPrompt } from "./prompts";
+import { simulatePrimaryFailureIfRequested } from "./fallback";
 
 export type ToolTrace = { name: string; args: unknown; latencyMs: number; ok: boolean; error?: string };
 export type TurnTrace = { toolsCalled: ToolTrace[]; totalLatencyMs: number; tokenUsage: { inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null; estimatedCostUsd: number | null; modelUsed: string; fallbackTriggered: boolean; cacheHit: false };
 export type TurnEvent = { type: "tool-step"; name: string; status: "running" | "done"; args?: unknown; latencyMs?: number; ok?: boolean } | { type: "text"; text: string } | { type: "action-cards"; cards: z.infer<typeof ActionCardSchema>[] } | { type: "trace"; trace: TurnTrace } | { type: "error"; message: string };
-export type TurnRequest = { studentId: string; message: string; history?: Array<{ role: "user" | "assistant"; content: string }> };
+export type TurnRequest = { studentId: string; message: string; history?: Array<{ role: "user" | "assistant"; content: string }>; simulateFailure?: boolean };
 
 type ToolResultEnvelope = { ok: boolean; data?: unknown; error?: { message: string } };
 function toToolResult(value: unknown): ToolResultEnvelope {
@@ -45,7 +46,7 @@ export async function* streamBhaiTurn(request: TurnRequest): AsyncGenerator<Turn
   const started = performance.now();
   const trace: TurnTrace = { toolsCalled: [], totalLatencyMs: 0, tokenUsage: null, estimatedCostUsd: null, modelUsed: "", fallbackTriggered: false, cacheHit: false };
   const cards: z.infer<typeof ActionCardSchema>[] = [];
-  const slots = process.env.SIMULATE_PRIMARY_FAILURE === "true" ? ["fallback"] as const : ["primary", "fallback"] as const;
+  const slots = ["primary", "fallback"] as const;
   let completed = false;
   let lastError: unknown;
   for (const slot of slots) {
@@ -59,9 +60,9 @@ export async function* streamBhaiTurn(request: TurnRequest): AsyncGenerator<Turn
     const callTrace = new Map<string, ToolTrace>();
     const history = request.history?.map((turn) => `${turn.role}: ${turn.content}`).join("\n") ?? "";
     const prompt = history ? `Conversation so far:\n${history}\n\nUser: ${request.message}` : request.message;
-    const result = streamText({ model: selected.model, system: buildBhaiSystemPrompt(request.studentId), prompt, tools: buildAiTools(cards), stopWhen: stepCountIs(10), maxRetries: 0, timeout: 45_000, onError: () => {} });
     try {
-      if (slot === "primary" && process.env.SIMULATE_PRIMARY_FAILURE === "true") throw new Error("Simulated primary failure");
+      if (slot === "primary") simulatePrimaryFailureIfRequested(request.simulateFailure === true || process.env.SIMULATE_PRIMARY_FAILURE === "true" || process.env.SIMULATE_FAILURE === "1");
+      const result = streamText({ model: selected.model, system: buildBhaiSystemPrompt(request.studentId), prompt, tools: buildAiTools(cards), stopWhen: stepCountIs(10), maxRetries: 0, timeout: 45_000, onError: () => {} });
       for await (const part of result.stream) {
         if (part.type === "tool-call") {
           currentStepHadToolCall = true;
@@ -127,7 +128,7 @@ function buildAiTools(cards: z.infer<typeof ActionCardSchema>[]) {
     execute: async (input) => {
       const output = await definition.run(input as never);
       const card = cardFromToolResult(output);
-      if (card) cards.push(card);
+      if (card && cards.length < 3) cards.push(card);
       return output;
     },
   });
