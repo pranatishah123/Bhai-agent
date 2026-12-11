@@ -1,7 +1,7 @@
 import type { LanguageModel } from "ai";
 import { getModel } from "./models";
 
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 45_000;
 
 export type FallbackMeta = {
   modelUsed: string;

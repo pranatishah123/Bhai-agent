@@ -1,5 +1,5 @@
 import { tools } from "../lib/tools";
-import { writeDb } from "../lib/db/store";
+import { readDb, writeDb } from "../lib/db/store";
 import { seed } from "../data/seed";
 
 function summarize(value: unknown): string {
@@ -21,16 +21,25 @@ async function main(): Promise<void> {
     ] as const;
     for (const [tool, input] of calls) {
       const result = await tool.run(input);
-      const name = "name" in tool ? tool.name : "tool";
       const duration = result.meta?.latencyMs?.toFixed(2) ?? "n/a";
-      console.log(`${name} | ${duration} ms | ${result.ok ? summarize(result.data) : result.error.message}`);
-      if (!result.ok) throw new Error(`${name} failed: ${result.error.message}`);
+      console.log(`${tool.name} | ${duration} ms | ${result.ok ? summarize(result.data) : result.error.message}`);
+      if (!result.ok) throw new Error(`${tool.name} failed: ${result.error.message}`);
     }
+    const db = await readDb();
+    const notes = db.materialProgress.find((row) => row.studentId === "rohan" && row.subject === "Operating Systems" && row.kind === "BH_NOTES");
+    const pyqs = db.materialProgress.find((row) => row.studentId === "rohan" && row.subject === "Operating Systems" && row.kind === "PYQ");
+    if (!notes || !pyqs) throw new Error("Expected BH_NOTES and PYQ material records.");
+    const notesPct = Math.round(notes.completedUnits / notes.totalUnits * 100);
+    console.log(`BH_NOTES: ${notesPct}% complete, ${notes.totalUnits - notes.completedUnits} pages remaining`);
+    console.log(`PYQs completed/total: ${pyqs.completedUnits}/${pyqs.totalUnits}`);
+
     const weakTopics = await tools.get_weak_topics.run({ studentId: "rohan", subject: "Operating Systems" });
     if (!weakTopics.ok) throw new Error(`get_weak_topics failed: ${weakTopics.error.message}`);
-    const deadlocks = weakTopics.data.subjects.flatMap((item) => item.modules).find((item) => item.module === "Deadlocks");
-    if (!deadlocks) throw new Error("Deadlocks score missing from weak topics.");
-    console.log(`Deadlocks quiz score: ${deadlocks.quizScores.join(", ")}%; average: ${deadlocks.averageScorePct}%`);
+    for (const topic of ["Deadlocks", "Memory Management"]) {
+      const score = weakTopics.data.subjects.flatMap((item) => item.modules).find((item) => item.module === topic);
+      if (!score) throw new Error(`${topic} score missing from weak topics.`);
+      console.log(`${topic} score: ${score.averageScorePct}%`);
+    }
     const badStudent = await tools.get_student_progress.run({ studentId: "missing-student", subject: "Operating Systems" });
     console.log(`bad student | ${badStudent.ok ? "unexpected success" : badStudent.error.message}`);
     if (badStudent.ok) throw new Error("Unknown student input was not rejected.");

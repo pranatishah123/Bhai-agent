@@ -56,15 +56,32 @@ export const mutateStudyPlanOrRecommendAction = defineTool({
   },
 });
 
-export async function applyActionCard(studentId: string, rawCard: unknown): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
+type ApplyActionResult = { ok: true; data: unknown } | { ok: false; error: string };
+const actionCardRuns = new Map<string, Promise<ApplyActionResult>>();
+
+export function applyActionCard(studentId: string, rawCard: unknown): Promise<ApplyActionResult> {
   const parsed = ActionCardSchema.safeParse(rawCard);
-  if (!parsed.success) return { ok: false, error: "Invalid action card." };
+  if (!parsed.success) return Promise.resolve({ ok: false, error: "Invalid action card." });
+  const runKey = `${studentId}:${parsed.data.id}`;
+  const activeRun = actionCardRuns.get(runKey);
+  if (activeRun) return activeRun;
+  const pending = applyParsedActionCard(studentId, parsed.data);
+  actionCardRuns.set(runKey, pending);
+  return pending;
+}
+
+async function applyParsedActionCard(studentId: string, card: ActionCard): Promise<ApplyActionResult> {
   try {
-    const card = parsed.data;
     if (card.type === "SCHEDULE_REVISION") {
       const payload = z.object({ subject: z.string(), title: z.string(), dueDate: DateString }).parse(card.payload);
-      const result = await mutateStudyPlanOrRecommendAction.run({ studentId, action: { type: "ADD_PLAN_TASKS", subject: payload.subject, tasks: [{ title: payload.title, dueDate: payload.dueDate }] } });
-      return result.ok ? { ok: true, data: result.data } : { ok: false, error: result.error.message };
+      const { db, subjects } = await getStudentAndSubjects(studentId, payload.subject);
+      const subjectName = subjects[0].name;
+      const existing = db.planTasks.find((task) => task.id === card.id);
+      if (existing) return { ok: true, data: { kind: "TASKS_ADDED", tasks: [existing] } };
+      const task = { id: card.id, studentId, subject: subjectName, title: payload.title, dueDate: payload.dueDate, status: "TODO" as const, source: "BHAI" as const };
+      db.planTasks.push(task);
+      await writeDb(db);
+      return { ok: true, data: { kind: "TASKS_ADDED", tasks: [task] } };
     }
     const { db } = await getStudentAndSubjects(studentId);
     if (card.type === "OPEN_PLUTO_NOTE" || card.type === "OPEN_KABIR_PACK") {
