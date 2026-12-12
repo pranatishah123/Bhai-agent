@@ -6,13 +6,19 @@ const date = (daysFromToday: number, hour = 9): string => {
   d.setHours(hour, 0, 0, 0);
   return d.toISOString();
 };
+const examDate = (daysFromToday: number): string => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + daysFromToday);
+  return d.toISOString();
+};
 const id = (value: string): string => value;
 
 export const seed: Db = {
   students: [
-    { id: "rohan", name: "Rohan Mehta", semester: 5, university: "MU", subjects: [{ name: "Operating Systems", examDate: date(4) }, { name: "Computer Networks", examDate: date(18) }] },
-    { id: "ananya", name: "Ananya Shah", semester: 5, university: "MU", subjects: [{ name: "DBMS", examDate: date(2) }, { name: "Software Engineering", examDate: date(16) }] },
-    { id: "aarav", name: "Aarav Patel", semester: 3, university: "GTU", subjects: [{ name: "Data Structures", examDate: date(12) }, { name: "Digital Logic", examDate: date(21) }] },
+    { id: "rohan", name: "Rohan Mehta", semester: 5, university: "MU", subjects: [{ name: "Operating Systems", examDate: examDate(4) }, { name: "Computer Networks", examDate: examDate(18) }] },
+    { id: "ananya", name: "Ananya Shah", semester: 5, university: "MU", subjects: [{ name: "DBMS", examDate: examDate(2) }, { name: "Software Engineering", examDate: examDate(16) }] },
+    { id: "aarav", name: "Aarav Patel", semester: 3, university: "GTU", subjects: [{ name: "Data Structures", examDate: examDate(12) }, { name: "Digital Logic", examDate: examDate(21) }] },
   ],
   materialProgress: [
     { studentId: "rohan", subject: "Operating Systems", kind: "BH_NOTES", totalUnits: 31, completedUnits: 13, unitLabel: "pages" },

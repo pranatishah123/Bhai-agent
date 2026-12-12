@@ -16,7 +16,12 @@ export const getStudyPlan = defineTool({
     const studentTasks = db.planTasks.filter((task) => task.studentId === studentId);
     const overdueTasks = studentTasks.filter((task) => task.status === "OVERDUE" || (task.status === "TODO" && new Date(task.dueDate) < today));
     const upcomingTasks = studentTasks.filter((task) => task.status !== "OVERDUE" && new Date(task.dueDate) >= today && new Date(task.dueDate) < end);
-    const exams = student.subjects.filter((item) => new Date(item.examDate) >= today && new Date(item.examDate) < end).map((item) => ({ subject: item.name, examDate: item.examDate, daysUntilExam: Math.max(0, Math.ceil((new Date(item.examDate).getTime() - today.getTime()) / 86400000)) }));
+    const calendarDayNumber = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+    const exams = student.subjects.filter((item) => new Date(item.examDate) >= today && new Date(item.examDate) < end).map((item) => {
+      const examDate = new Date(item.examDate);
+      const daysUntilExam = calendarDayNumber(examDate) - calendarDayNumber(now);
+      return { subject: item.name, examDate: item.examDate, daysUntilExam };
+    });
     return { studentId, range, upcomingTasks, overdueTasks, exams };
   },
 });

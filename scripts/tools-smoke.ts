@@ -17,7 +17,7 @@ async function main(): Promise<void> {
       [tools.get_weak_topics, { studentId: "rohan", subject: "Operating Systems" }],
       [tools.get_agent_artifacts, { studentId: "rohan", subject: "Operating Systems" }],
       [tools.get_study_plan, { studentId: "rohan", range: "3days" }],
-      [tools.mutate_study_plan_or_recommend_action, { studentId: "rohan", action: { type: "RECOMMEND_CARD", card: { type: "START_QUIZ", subject: "Operating Systems", module: "Deadlocks" } } }],
+      [tools.mutate_study_plan_or_recommend_action, { operation: "RECOMMEND_CARDS", studentId: "rohan", quizSubject: "Operating Systems", quizModule: "Deadlocks" }],
     ] as const;
     for (const [tool, input] of calls) {
       const result = await tool.run(input);

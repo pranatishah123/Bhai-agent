@@ -30,8 +30,8 @@ describe("five data tools", () => {
   });
 
   it("mutate_study_plan_or_recommend_action accepts valid input and rejects invalid input", async () => {
-    expect((await tools.mutate_study_plan_or_recommend_action.run({ studentId: "rohan", action: { type: "RECOMMEND_CARD", card: { type: "START_QUIZ", subject: "Operating Systems", module: "Deadlocks" } } })).ok).toBe(true);
-    expect((await tools.mutate_study_plan_or_recommend_action.run({ studentId: "rohan", action: { type: "NOT_AN_ACTION" } })).ok).toBe(false);
+    expect((await tools.mutate_study_plan_or_recommend_action.run({ operation: "RECOMMEND_CARDS", studentId: "rohan", quizSubject: "Operating Systems", quizModule: "Deadlocks" })).ok).toBe(true);
+    expect((await tools.mutate_study_plan_or_recommend_action.run({ operation: "RECOMMEND_CARDS", studentId: "rohan" })).ok).toBe(false);
   });
 
   it("applies the same schedule card twice without adding a duplicate task", async () => {
