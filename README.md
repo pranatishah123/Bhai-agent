@@ -14,7 +14,7 @@
 ![Gemini](https://img.shields.io/badge/Google_Gemini-fallback-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)
 ![Vitest](https://img.shields.io/badge/Vitest-tests-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)
 
-**🎥 Demo video:** _add your Loom link here_
+**🎥 Demo video:** [Watch the 3-minute Loom walkthrough](https://www.loom.com/share/db26930bfd5747d28c98416f54b01734)
 
 </div>
 
